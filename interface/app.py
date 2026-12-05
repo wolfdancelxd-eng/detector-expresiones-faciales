@@ -70,7 +70,7 @@ def renderizar_camara_onnx_tiempo_real():
         * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
         body { margin: 0; padding: 8px; background: transparent; color: #f1f5f9; }
         .layout { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; align-items: start; }
-        @media (max-width: 768px) { .layout { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) { .layout { grid-template-columns: 1fr; gap: 12px; } }
         .video-wrap {
           position: relative; width: 100%; background: #0f172a;
           border-radius: 12px; overflow: hidden; border: 1px solid #334155;
@@ -79,20 +79,20 @@ def renderizar_camara_onnx_tiempo_real():
         canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
         .panel {
           background: #1e293b; border: 1px solid #334155;
-          border-radius: 12px; padding: 16px;
+          border-radius: 12px; padding: 12px;
         }
-        .controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+        .controls { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
         button {
           background: #2563eb; color: #fff; border: none; padding: 10px 16px;
           border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px;
         }
         button:disabled { opacity: 0.5; cursor: not-allowed; }
         button.sec { background: #475569; }
-        .status { font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
-        .top-emo { font-size: 20px; font-weight: 700; color: #4ade80; margin-bottom: 12px; }
-        .bar-row { margin-bottom: 8px; }
-        .bar-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 3px; }
-        .bar-bg { width: 100%; height: 8px; background: #0f172a; border-radius: 99px; overflow: hidden; }
+        .status { font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
+        .top-emo { font-size: 18px; font-weight: 700; color: #4ade80; margin-bottom: 8px; }
+        .bar-row { margin-bottom: 5px; }
+        .bar-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px; }
+        .bar-bg { width: 100%; height: 7px; background: #0f172a; border-radius: 99px; overflow: hidden; }
         .bar-fill { height: 100%; background: #38bdf8; transition: width 0.12s ease; }
       </style>
     </head>
@@ -365,7 +365,7 @@ def renderizar_camara_onnx_tiempo_real():
     </body>
     </html>
     """
-    components.html(html_webrtc_local, height=580)
+    components.html(html_webrtc_local, height=860, scrolling=True)
 
 
 def main():
