@@ -76,7 +76,6 @@ def renderizar_camara_onnx_tiempo_real():
           border-radius: 12px; overflow: hidden; border: 1px solid #334155;
         }
         video, canvas { display: block; width: 100%; height: auto; }
-        video.espejo { transform: scaleX(-1); }
         canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
         .panel {
           background: #1e293b; border: 1px solid #334155;
@@ -84,8 +83,8 @@ def renderizar_camara_onnx_tiempo_real():
         }
         .controls { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
         button {
-          background: #2563eb; color: #fff; border: none; padding: 10px 16px;
-          border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px;
+          background: #2563eb; color: #fff; border: none; padding: 10px 14px;
+          border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px;
         }
         button:disabled { opacity: 0.5; cursor: not-allowed; }
         button.sec { background: #475569; }
@@ -101,6 +100,7 @@ def renderizar_camara_onnx_tiempo_real():
       <div class="controls">
         <button id="btnStart" disabled>Cargando modelos IA...</button>
         <button id="btnFlip" class="sec" disabled>Cambiar Cámara</button>
+        <button id="btnMirror" class="sec">Espejo: Desactivado</button>
       </div>
       <div id="status" class="status">Descargando modelos ONNX desde CDN...</div>
 
@@ -133,12 +133,14 @@ def renderizar_camara_onnx_tiempo_real():
         let streamActual = null;
         let facingMode = "user";
         let ejecutando = false;
+        let espejoActivo = false;
 
         const video = document.getElementById("video");
         const overlay = document.getElementById("overlay");
         const ctxOverlay = overlay.getContext("2d");
         const btnStart = document.getElementById("btnStart");
         const btnFlip = document.getElementById("btnFlip");
+        const btnMirror = document.getElementById("btnMirror");
         const statusEl = document.getElementById("status");
         const topEmoEl = document.getElementById("topEmo");
         const barsEl = document.getElementById("bars");
@@ -150,6 +152,16 @@ def renderizar_camara_onnx_tiempo_real():
         const cFace = document.createElement("canvas");
         cFace.width = 224; cFace.height = 224;
         const ctxFace = cFace.getContext("2d", { willReadFrequently: true });
+
+        function aplicarEspejo() {
+          video.style.transform = espejoActivo ? "scaleX(-1)" : "none";
+          btnMirror.textContent = espejoActivo ? "Espejo: Activado" : "Espejo: Desactivado";
+        }
+
+        btnMirror.onclick = () => {
+          espejoActivo = !espejoActivo;
+          aplicarEspejo();
+        };
 
         async function descargarBinarioONNX(url) {
           const resp = await fetch(url);
@@ -205,7 +217,7 @@ def renderizar_camara_onnx_tiempo_real():
               });
             }
             video.srcObject = streamActual;
-            video.classList.toggle("espejo", facingMode === "user");
+            aplicarEspejo();
             await video.play();
             overlay.width = video.videoWidth || 640;
             overlay.height = video.videoHeight || 480;
@@ -326,7 +338,7 @@ def renderizar_camara_onnx_tiempo_real():
 
           ctxOverlay.clearRect(0, 0, overlay.width, overlay.height);
           let [rx, ry, rw, rh] = rect;
-          if (facingMode === "user") {
+          if (espejoActivo) {
             rx = overlay.width - rx - rw;
           }
           ctxOverlay.strokeStyle = "#22c55e";
@@ -365,6 +377,7 @@ def renderizar_camara_onnx_tiempo_real():
           requestAnimationFrame(bucleInferencia);
         }
 
+        aplicarEspejo();
         cargarModelos();
       </script>
     </body>
