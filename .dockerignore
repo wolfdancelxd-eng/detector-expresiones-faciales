@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.pyc
+.git/
+.vscode/
+resultados/images/*
+resultados/reports/*

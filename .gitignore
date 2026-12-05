@@ -1,0 +1,46 @@
+# Entornos virtuales
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Archivos temporales
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+image.png
+
+# Configuración local
+.env
+.env.*
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Modelos preentrenados y pesos
+models/pretrained/*
+models/face_emotion_model/*
+!models/pretrained/.gitkeep
+!models/face_emotion_model/.gitkeep
+!models/pretrained/yolov8n-face.pt
+
+# Datasets pesados
+data/dataset/*
+data/processed/*
+!data/dataset/.gitkeep
+!data/processed/.gitkeep
+
+# Resultados generados
+resultados/images/*
+resultados/reports/*
+!resultados/images/.gitkeep
+!resultados/reports/.gitkeep
+
+# Configuración de editores
+.vscode/
+.idea/

@@ -1,0 +1,17 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+
+# Procesamiento de imágenes
+numpy
+opencv-python-headless
+Pillow
+
+# Detección de rostros
+ultralytics
+
+# Clasificación de expresiones faciales (CNN preentrenada)
+emotiefflib
+
+# Interfaz gráfica
+streamlit
