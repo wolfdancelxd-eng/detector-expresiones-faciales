@@ -157,8 +157,8 @@ def renderizar_camara_onnx_tiempo_real():
             const baseUrl = window.parent.location.origin;
             ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
             [yoloSession, emoSession] = await Promise.all([
-              ort.InferenceSession.create(`${baseUrl}/app/static/models/yolov8n-face.onnx`, { executionProviders: ["wasm"] }),
-              ort.InferenceSession.create(`${baseUrl}/app/static/models/enet_b0_8_best_afew.onnx`, { executionProviders: ["wasm"] })
+              ort.InferenceSession.create(`${baseUrl}/app/static/models/yolov8n-face.onnx?v=2`, { executionProviders: ["wasm"] }),
+              ort.InferenceSession.create(`${baseUrl}/app/static/models/enet_b0_8_best_afew.onnx?v=2`, { executionProviders: ["wasm"] })
             ]);
             statusEl.textContent = "Modelos listos en tu dispositivo (0 MB de red). Presiona Iniciar Cámara.";
             btnStart.textContent = "Iniciar Cámara en Vivo";
