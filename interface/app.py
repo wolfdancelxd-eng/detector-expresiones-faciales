@@ -152,24 +152,36 @@ def renderizar_camara_onnx_tiempo_real():
         cFace.width = 224; cFace.height = 224;
         const ctxFace = cFace.getContext("2d", { willReadFrequently: true });
 
+        async function descargarBinarioONNX(url) {
+          const resp = await fetch(url, { cache: "no-store" });
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status} al descargar ${url}`);
+          }
+          const contentType = resp.headers.get("content-type") || "";
+          if (contentType.includes("text/html")) {
+            throw new Error(`El servidor devolvió HTML en lugar del modelo (${url})`);
+          }
+          return await resp.arrayBuffer();
+        }
+
         async function cargarModelos() {
           try {
             const baseUrl = window.parent.location.origin;
             ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
-            statusEl.textContent = "Cargando detector YOLOv8n-face...";
-            yoloSession = await ort.InferenceSession.create(
-              `${baseUrl}/app/static/models/yolov8n-face.onnx?v=3`,
-              { executionProviders: ["wasm"] }
-            );
-            statusEl.textContent = "Cargando clasificador EfficientNet-B0...";
-            emoSession = await ort.InferenceSession.create(
-              `${baseUrl}/app/static/models/enet_b0_8_best_afew.onnx?v=3`,
-              { executionProviders: ["wasm"] }
-            );
+
+            statusEl.textContent = "Descargando YOLOv8n-face...";
+            const yoloBytes = await descargarBinarioONNX(`${baseUrl}/app/static/models/yolov8n-face.onnx`);
+            yoloSession = await ort.InferenceSession.create(yoloBytes, { executionProviders: ["wasm"] });
+
+            statusEl.textContent = "Descargando EfficientNet-B0...";
+            const emoBytes = await descargarBinarioONNX(`${baseUrl}/app/static/models/enet_b0_8_best_afew.onnx`);
+            emoSession = await ort.InferenceSession.create(emoBytes, { executionProviders: ["wasm"] });
+
             statusEl.textContent = "Modelos listos en tu dispositivo. Presiona Iniciar Cámara en Vivo.";
             btnStart.textContent = "Iniciar Cámara en Vivo";
             btnStart.disabled = false;
             btnFlip.disabled = false;
+            btnStart.onclick = () => ejecutando ? detenerCamara() : iniciarCamara();
           } catch (err) {
             statusEl.textContent = "Error ONNX: " + err.message;
             btnStart.textContent = "Reintentar Carga";
@@ -192,7 +204,6 @@ def renderizar_camara_onnx_tiempo_real():
                 audio: false
               });
             } catch (_) {
-              // Fallback universal si el dispositivo rechaza facingMode
               streamActual = await navigator.mediaDevices.getUserMedia({
                 video: true,
                 audio: false
@@ -204,7 +215,6 @@ def renderizar_camara_onnx_tiempo_real():
             overlay.height = video.videoHeight || 480;
             ejecutando = true;
             btnStart.textContent = "Detener Cámara";
-            btnStart.onclick = detenerCamara;
             statusEl.textContent = "Analizando video en tiempo real...";
             bucleInferencia();
           } catch (e) {
@@ -220,11 +230,9 @@ def renderizar_camara_onnx_tiempo_real():
           }
           ctxOverlay.clearRect(0, 0, overlay.width, overlay.height);
           btnStart.textContent = "Iniciar Cámara en Vivo";
-          btnStart.onclick = iniciarCamara;
           statusEl.textContent = "Cámara detenida.";
         }
 
-        btnStart.onclick = () => ejecutando ? detenerCamara() : iniciarCamara();
         btnFlip.onclick = () => {
           facingMode = facingMode === "user" ? "environment" : "user";
           if (ejecutando) iniciarCamara();
@@ -246,7 +254,6 @@ def renderizar_camara_onnx_tiempo_real():
         function detectarMejorRostro(outputTensor) {
           const data = outputTensor.data;
           const dims = outputTensor.dims; // [1, channels, num_boxes]
-          const channels = dims[1];
           const numBoxes = dims[2];
           let bestConf = 0.5;
           let bestBox = null;
