@@ -76,6 +76,7 @@ def renderizar_camara_onnx_tiempo_real():
           border-radius: 12px; overflow: hidden; border: 1px solid #334155;
         }
         video, canvas { display: block; width: 100%; height: auto; }
+        video.espejo { transform: scaleX(-1); }
         canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
         .panel {
           background: #1e293b; border: 1px solid #334155;
@@ -204,6 +205,7 @@ def renderizar_camara_onnx_tiempo_real():
               });
             }
             video.srcObject = streamActual;
+            video.classList.toggle("espejo", facingMode === "user");
             await video.play();
             overlay.width = video.videoWidth || 640;
             overlay.height = video.videoHeight || 480;
@@ -323,7 +325,10 @@ def renderizar_camara_onnx_tiempo_real():
           `).join("");
 
           ctxOverlay.clearRect(0, 0, overlay.width, overlay.height);
-          const [rx, ry, rw, rh] = rect;
+          let [rx, ry, rw, rh] = rect;
+          if (facingMode === "user") {
+            rx = overlay.width - rx - rw;
+          }
           ctxOverlay.strokeStyle = "#22c55e";
           ctxOverlay.lineWidth = 3;
           ctxOverlay.strokeRect(rx, ry, rw, rh);
