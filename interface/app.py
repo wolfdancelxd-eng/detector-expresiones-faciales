@@ -1,7 +1,6 @@
 import os
 import sys
 import time
-import base64
 import torch
 import streamlit as st
 import streamlit.components.v1 as components
@@ -30,17 +29,6 @@ def cargar_modelos():
     clasificador = ClasificadorExpresiones()
     procesador = ProcesadorImagen()
     return detector, clasificador, procesador
-
-
-@st.cache_data
-def obtener_modelos_onnx_base64():
-    ruta_yolo = os.path.join(RUTA_RAIZ, "static", "models", "yolov8n-face.onnx")
-    ruta_emo = os.path.join(RUTA_RAIZ, "static", "models", "enet_b0_8_best_afew.onnx")
-    with open(ruta_yolo, "rb") as f:
-        yolo_b64 = base64.b64encode(f.read()).decode("ascii")
-    with open(ruta_emo, "rb") as f:
-        emo_b64 = base64.b64encode(f.read()).decode("ascii")
-    return yolo_b64, emo_b64
 
 
 def analizar_fotograma(imagen_bgr, detector, clasificador, procesador):
@@ -72,8 +60,6 @@ def analizar_fotograma(imagen_bgr, detector, clasificador, procesador):
 
 def renderizar_camara_onnx_tiempo_real():
     """Ejecuta YOLOv8n-face + EfficientNet-B0 en tiempo real directo en el navegador del cliente."""
-    yolo_b64, emo_b64 = obtener_modelos_onnx_base64()
-
     html_webrtc_local = """
     <!DOCTYPE html>
     <html lang="es">
@@ -115,7 +101,7 @@ def renderizar_camara_onnx_tiempo_real():
         <button id="btnStart" disabled>Cargando modelos IA...</button>
         <button id="btnFlip" class="sec" disabled>Cambiar Cámara</button>
       </div>
-      <div id="status" class="status">Inicializando modelos ONNX en memoria...</div>
+      <div id="status" class="status">Descargando modelos ONNX desde CDN...</div>
 
       <div class="layout">
         <div class="video-wrap">
@@ -164,29 +150,28 @@ def renderizar_camara_onnx_tiempo_real():
         cFace.width = 224; cFace.height = 224;
         const ctxFace = cFace.getContext("2d", { willReadFrequently: true });
 
-        function base64ToUint8Array(b64) {
-          const bin = atob(b64);
-          const len = bin.length;
-          const bytes = new Uint8Array(len);
-          for (let i = 0; i < len; i++) {
-            bytes[i] = bin.charCodeAt(i);
+        async function descargarBinarioONNX(url) {
+          const resp = await fetch(url);
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status} al descargar ${url}`);
           }
-          return bytes;
+          return await resp.arrayBuffer();
         }
 
         async function cargarModelos() {
           try {
             ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
+            const CDN_MODELS = "https://cdn.jsdelivr.net/gh/wolfdancelxd-eng/detector-expresiones-faciales@main/static/models";
 
-            statusEl.textContent = "Cargando detector YOLOv8n-face...";
-            const yoloBytes = base64ToUint8Array("__YOLO_B64__");
+            statusEl.textContent = "Descargando YOLOv8n-face...";
+            const yoloBytes = await descargarBinarioONNX(`${CDN_MODELS}/yolov8n-face.onnx`);
             yoloSession = await ort.InferenceSession.create(yoloBytes, { executionProviders: ["wasm"] });
 
-            statusEl.textContent = "Cargando clasificador EfficientNet-B0...";
-            const emoBytes = base64ToUint8Array("__EMO_B64__");
+            statusEl.textContent = "Descargando EfficientNet-B0...";
+            const emoBytes = await descargarBinarioONNX(`${CDN_MODELS}/enet_b0_8_best_afew.onnx`);
             emoSession = await ort.InferenceSession.create(emoBytes, { executionProviders: ["wasm"] });
 
-            statusEl.textContent = "Modelos listos en tu dispositivo. Presiona Iniciar Cámara en Vivo.";
+            statusEl.textContent = "Modelos listos. Presiona Iniciar Cámara en Vivo.";
             btnStart.textContent = "Iniciar Cámara en Vivo";
             btnStart.disabled = false;
             btnFlip.disabled = false;
@@ -380,8 +365,7 @@ def renderizar_camara_onnx_tiempo_real():
     </body>
     </html>
     """
-    html_final = html_webrtc_local.replace("__YOLO_B64__", yolo_b64).replace("__EMO_B64__", emo_b64)
-    components.html(html_final, height=580)
+    components.html(html_webrtc_local, height=580)
 
 
 def main():
@@ -439,7 +423,6 @@ def main():
     with tab_camara:
         camaras_locales = detectar_camaras_disponibles()
 
-        # En Render (nube): inferencia ONNX en tiempo real directo en el navegador (0 MB TURN)
         if not camaras_locales:
             renderizar_camara_onnx_tiempo_real()
         else:
