@@ -13,5 +13,6 @@ ultralytics
 # Clasificación de expresiones faciales (CNN preentrenada)
 emotiefflib
 
-# Interfaz gráfica
+# Interfaz gráfica y streaming en tiempo real
 streamlit
+streamlit-webrtc

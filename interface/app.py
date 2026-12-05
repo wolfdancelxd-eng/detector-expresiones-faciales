@@ -1,7 +1,9 @@
 import os
 import sys
 import time
+import av
 import streamlit as st
+from streamlit_webrtc import webrtc_streamer, VideoProcessorBase, RTCConfiguration
 
 # Asegurar que Python encuentre la carpeta src desde la raíz del proyecto
 RUTA_RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -53,6 +55,18 @@ def analizar_fotograma(imagen_bgr, detector, clasificador, procesador):
             })
 
     return imagen_dibujada, resultados_rostros
+
+
+def crear_procesador_webrtc(detector, clasificador, procesador):
+    class ProcesadorEmocionesWebRTC(VideoProcessorBase):
+        def recv(self, frame):
+            imagen_bgr = frame.to_ndarray(format="bgr24")
+            imagen_final, _ = analizar_fotograma(
+                imagen_bgr, detector, clasificador, procesador
+            )
+            return av.VideoFrame.from_ndarray(imagen_final, format="bgr24")
+
+    return ProcesadorEmocionesWebRTC
 
 
 def main():
@@ -112,28 +126,23 @@ def main():
     with tab_camara:
         camaras_locales = detectar_camaras_disponibles()
 
-        # En servidor (Render) no hay cámaras físicas: usa la cámara del navegador del usuario
+        # En servidor (Render) no hay cámaras físicas: transmisión en vivo vía WebRTC
         if not camaras_locales:
-            st.info("Modo servidor web: captura una foto directamente desde tu cámara.")
-            foto_camara = st.camera_input("Tomar foto con cámara")
-
-            if foto_camara is not None:
-                imagen_bgr = bytes_a_imagen_bgr(foto_camara.getvalue())
-                if imagen_bgr is not None:
-                    imagen_final, detecciones = analizar_fotograma(
-                        imagen_bgr, detector, clasificador, procesador
-                    )
-                    col1, col2 = st.columns([3, 2])
-                    with col1:
-                        st.image(bgr_a_rgb(imagen_final), use_container_width=True)
-                    with col2:
-                        if not detecciones:
-                            st.warning("No se detectaron rostros.")
-                        else:
-                            for item in detecciones:
-                                st.subheader(f"Rostro #{item['rostro']}: {item['emocion']} ({item['confianza']}%)")
-                                for emo, porc in item["probabilidades"].items():
-                                    st.progress(int(porc), text=f"{emo}: {porc}%")
+            st.info("Modo servidor web: presiona START para analizar tu cámara en tiempo real.")
+            webrtc_streamer(
+                key="emociones-webrtc",
+                video_processor_factory=crear_procesador_webrtc(
+                    detector, clasificador, procesador
+                ),
+                rtc_configuration=RTCConfiguration(
+                    {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
+                ),
+                media_stream_constraints={
+                    "video": {"width": {"ideal": 640}, "height": {"ideal": 480}},
+                    "audio": False,
+                },
+                async_processing=True,
+            )
         else:
             opciones_cam = {"Automática (Priorizar Celular / Externa)": None}
             for idx, etiqueta in camaras_locales:
