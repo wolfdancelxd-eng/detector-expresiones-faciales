@@ -134,6 +134,7 @@ def renderizar_camara_onnx_tiempo_real():
         let facingMode = "user";
         let ejecutando = false;
         let espejoActivo = false;
+        let probsSuavizadas = null;
 
         const video = document.getElementById("video");
         const overlay = document.getElementById("overlay");
@@ -221,6 +222,7 @@ def renderizar_camara_onnx_tiempo_real():
             await video.play();
             overlay.width = video.videoWidth || 640;
             overlay.height = video.videoHeight || 480;
+            probsSuavizadas = null;
             ejecutando = true;
             btnStart.textContent = "Detener Cámara";
             statusEl.textContent = "Analizando video en tiempo real...";
@@ -232,6 +234,7 @@ def renderizar_camara_onnx_tiempo_real():
 
         function detenerCamara() {
           ejecutando = false;
+          probsSuavizadas = null;
           if (streamActual) {
             streamActual.getTracks().forEach(t => t.stop());
             streamActual = null;
@@ -283,10 +286,20 @@ def renderizar_camara_onnx_tiempo_real():
         function prepararTensorRostro(x1, y1, x2, y2) {
           const sx = video.videoWidth / 320;
           const sy = video.videoHeight / 320;
-          const rx = Math.max(0, x1 * sx);
-          const ry = Math.max(0, y1 * sy);
-          const rw = Math.min(video.videoWidth - rx, (x2 - x1) * sx);
-          const rh = Math.min(video.videoHeight - ry, (y2 - y1) * sy);
+
+          const rawX = x1 * sx;
+          const rawY = y1 * sy;
+          const rawW = (x2 - x1) * sx;
+          const rawH = (y2 - y1) * sy;
+
+          // 15% de margen alrededor del rostro para preservar contexto facial (frente y mentón)
+          const margenX = rawW * 0.15;
+          const margenY = rawH * 0.15;
+
+          const rx = Math.max(0, rawX - margenX);
+          const ry = Math.max(0, rawY - margenY);
+          const rw = Math.min(video.videoWidth - rx, rawW + margenX * 2);
+          const rh = Math.min(video.videoHeight - ry, rawH + margenY * 2);
 
           ctxFace.drawImage(video, rx, ry, rw, rh, 0, 0, 224, 224);
           const imgData = ctxFace.getImageData(0, 0, 224, 224).data;
@@ -300,7 +313,10 @@ def renderizar_camara_onnx_tiempo_real():
             floatData[area + i] = ((imgData[i * 4 + 1] / 255.0) - mean[1]) / std[1];
             floatData[2 * area + i] = ((imgData[i * 4 + 2] / 255.0) - mean[2]) / std[2];
           }
-          return { tensor: new ort.Tensor("float32", floatData, [1, 3, 224, 224]), rect: [rx, ry, rw, rh] };
+          return {
+            tensor: new ort.Tensor("float32", floatData, [1, 3, 224, 224]),
+            rect: [Math.max(0, rawX), Math.max(0, rawY), rawW, rawH]
+          };
         }
 
         function softmax(arr) {
@@ -311,7 +327,15 @@ def renderizar_camara_onnx_tiempo_real():
         }
 
         function actualizarUI(rect, probs8) {
-          const probs = softmax(Array.from(probs8));
+          const crudas = softmax(Array.from(probs8));
+          if (!probsSuavizadas) {
+            probsSuavizadas = crudas;
+          } else {
+            const alpha = 0.35;
+            probsSuavizadas = probsSuavizadas.map((prev, i) => prev * (1 - alpha) + crudas[i] * alpha);
+          }
+          const probs = probsSuavizadas;
+
           let items = [];
           let suma7 = 0;
 
@@ -367,6 +391,7 @@ def renderizar_camara_onnx_tiempo_real():
                 const resEmo = await emoSession.run({ [emoSession.inputNames[0]]: tensor });
                 actualizarUI(rect, resEmo[emoSession.outputNames[0]].data);
               } else {
+                probsSuavizadas = null;
                 ctxOverlay.clearRect(0, 0, overlay.width, overlay.height);
                 topEmoEl.textContent = "Buscando rostro...";
               }
