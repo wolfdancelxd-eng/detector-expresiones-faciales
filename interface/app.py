@@ -156,16 +156,25 @@ def renderizar_camara_onnx_tiempo_real():
           try {
             const baseUrl = window.parent.location.origin;
             ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
-            [yoloSession, emoSession] = await Promise.all([
-              ort.InferenceSession.create(`${baseUrl}/app/static/models/yolov8n-face.onnx?v=2`, { executionProviders: ["wasm"] }),
-              ort.InferenceSession.create(`${baseUrl}/app/static/models/enet_b0_8_best_afew.onnx?v=2`, { executionProviders: ["wasm"] })
-            ]);
-            statusEl.textContent = "Modelos listos en tu dispositivo (0 MB de red). Presiona Iniciar Cámara.";
+            statusEl.textContent = "Cargando detector YOLOv8n-face...";
+            yoloSession = await ort.InferenceSession.create(
+              `${baseUrl}/app/static/models/yolov8n-face.onnx?v=3`,
+              { executionProviders: ["wasm"] }
+            );
+            statusEl.textContent = "Cargando clasificador EfficientNet-B0...";
+            emoSession = await ort.InferenceSession.create(
+              `${baseUrl}/app/static/models/enet_b0_8_best_afew.onnx?v=3`,
+              { executionProviders: ["wasm"] }
+            );
+            statusEl.textContent = "Modelos listos en tu dispositivo. Presiona Iniciar Cámara en Vivo.";
             btnStart.textContent = "Iniciar Cámara en Vivo";
             btnStart.disabled = false;
             btnFlip.disabled = false;
           } catch (err) {
-            statusEl.textContent = "Error cargando modelos ONNX: " + err.message;
+            statusEl.textContent = "Error ONNX: " + err.message;
+            btnStart.textContent = "Reintentar Carga";
+            btnStart.disabled = false;
+            btnStart.onclick = () => { btnStart.disabled = true; cargarModelos(); };
           }
         }
 
@@ -174,20 +183,32 @@ def renderizar_camara_onnx_tiempo_real():
             streamActual.getTracks().forEach(t => t.stop());
           }
           try {
-            streamActual = await navigator.mediaDevices.getUserMedia({
-              video: { facingMode: facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
-              audio: false
-            });
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+              throw new Error("El navegador bloqueó el acceso a cámara en este contexto.");
+            }
+            try {
+              streamActual = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: facingMode },
+                audio: false
+              });
+            } catch (_) {
+              // Fallback universal si el dispositivo rechaza facingMode
+              streamActual = await navigator.mediaDevices.getUserMedia({
+                video: true,
+                audio: false
+              });
+            }
             video.srcObject = streamActual;
             await video.play();
-            overlay.width = video.videoWidth;
-            overlay.height = video.videoHeight;
+            overlay.width = video.videoWidth || 640;
+            overlay.height = video.videoHeight || 480;
             ejecutando = true;
             btnStart.textContent = "Detener Cámara";
-            statusEl.textContent = "Analizando en tiempo real local (sin límites de tiempo)...";
+            btnStart.onclick = detenerCamara;
+            statusEl.textContent = "Analizando video en tiempo real...";
             bucleInferencia();
           } catch (e) {
-            statusEl.textContent = "No se pudo acceder a la cámara: " + e.message;
+            statusEl.textContent = "Error al abrir cámara: " + e.name + " - " + e.message;
           }
         }
 
@@ -199,6 +220,7 @@ def renderizar_camara_onnx_tiempo_real():
           }
           ctxOverlay.clearRect(0, 0, overlay.width, overlay.height);
           btnStart.textContent = "Iniciar Cámara en Vivo";
+          btnStart.onclick = iniciarCamara;
           statusEl.textContent = "Cámara detenida.";
         }
 
