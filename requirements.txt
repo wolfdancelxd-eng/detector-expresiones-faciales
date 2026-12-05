@@ -16,3 +16,4 @@ emotiefflib
 # Interfaz gráfica y streaming en tiempo real
 streamlit
 streamlit-webrtc
+av

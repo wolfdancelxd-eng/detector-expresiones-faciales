@@ -59,11 +59,15 @@ def analizar_fotograma(imagen_bgr, detector, clasificador, procesador):
 
 def crear_procesador_webrtc(detector, clasificador, procesador):
     class ProcesadorEmocionesWebRTC(VideoProcessorBase):
+        def __init__(self):
+            self.ultimas_detecciones = []
+
         def recv(self, frame):
             imagen_bgr = frame.to_ndarray(format="bgr24")
-            imagen_final, _ = analizar_fotograma(
+            imagen_final, detecciones = analizar_fotograma(
                 imagen_bgr, detector, clasificador, procesador
             )
+            self.ultimas_detecciones = detecciones
             return av.VideoFrame.from_ndarray(imagen_final, format="bgr24")
 
     return ProcesadorEmocionesWebRTC
@@ -128,21 +132,57 @@ def main():
 
         # En servidor (Render) no hay cámaras físicas: transmisión en vivo vía WebRTC
         if not camaras_locales:
-            st.info("Modo servidor web: presiona START para analizar tu cámara en tiempo real.")
-            webrtc_streamer(
-                key="emociones-webrtc",
-                video_processor_factory=crear_procesador_webrtc(
-                    detector, clasificador, procesador
-                ),
-                rtc_configuration=RTCConfiguration(
-                    {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
-                ),
-                media_stream_constraints={
-                    "video": {"width": {"ideal": 640}, "height": {"ideal": 480}},
-                    "audio": False,
-                },
-                async_processing=True,
-            )
+            st.info("Presiona START para activar el reconocimiento facial en tiempo real.")
+            col_video, col_datos = st.columns([3, 2])
+
+            with col_video:
+                ctx = webrtc_streamer(
+                    key="emociones-webrtc",
+                    video_processor_factory=crear_procesador_webrtc(
+                        detector, clasificador, procesador
+                    ),
+                    rtc_configuration=RTCConfiguration(
+                        {
+                            "iceServers": [
+                                {"urls": ["stun:stun.l.google.com:19302"]},
+                                {
+                                    "urls": ["turn:openrelay.metered.ca:80"],
+                                    "username": "openrelayproject",
+                                    "credential": "openrelayproject",
+                                },
+                                {
+                                    "urls": ["turn:openrelay.metered.ca:443"],
+                                    "username": "openrelayproject",
+                                    "credential": "openrelayproject",
+                                },
+                            ]
+                        }
+                    ),
+                    media_stream_constraints={
+                        "video": {"width": {"ideal": 640}, "height": {"ideal": 480}},
+                        "audio": False,
+                    },
+                    async_processing=True,
+                )
+
+            with col_datos:
+                espacio_datos = st.empty()
+                if ctx.state.playing:
+                    while ctx.state.playing:
+                        detecciones = (
+                            ctx.video_processor.ultimas_detecciones
+                            if ctx.video_processor
+                            else []
+                        )
+                        with espacio_datos.container():
+                            if not detecciones:
+                                st.info("Buscando rostro...")
+                            else:
+                                principal = detecciones[0]
+                                st.subheader(f"{principal['emocion']} ({principal['confianza']}%)")
+                                for emo, porc in principal["probabilidades"].items():
+                                    st.progress(int(porc), text=f"{emo}: {porc}%")
+                        time.sleep(0.15)
         else:
             opciones_cam = {"Automática (Priorizar Celular / Externa)": None}
             for idx, etiqueta in camaras_locales:
