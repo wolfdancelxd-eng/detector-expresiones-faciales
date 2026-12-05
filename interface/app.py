@@ -341,14 +341,27 @@ def renderizar_camara_onnx_tiempo_real():
 
           CLASES_8.forEach((cls, idx) => {
             if (TRADUCCION[cls]) {
-              items.push({ nombre: TRADUCCION[cls], val: probs[idx] });
+              items.push({ cls: cls, nombre: TRADUCCION[cls], val: probs[idx] });
               suma7 += probs[idx];
             }
           });
 
-          items = items
-            .map(it => ({ nombre: it.nombre, porc: suma7 > 0 ? (it.val / suma7) * 100 : 0 }))
-            .sort((a, b) => b.porc - a.porc);
+          items = items.map(it => ({
+            cls: it.cls,
+            nombre: it.nombre,
+            porc: suma7 > 0 ? (it.val / suma7) * 100 : 0
+          }));
+
+          // Calibración: AffectNet suele confundir rostro relajado (Neutral) con Tristeza leve
+          const itemSad = items.find(it => it.cls === "Sadness");
+          const itemNeu = items.find(it => it.cls === "Neutral");
+          if (itemSad && itemNeu && itemSad.porc > itemNeu.porc && itemSad.porc < 52) {
+            const exceso = (itemSad.porc - itemNeu.porc) * 0.75;
+            itemSad.porc -= exceso;
+            itemNeu.porc += exceso;
+          }
+
+          items.sort((a, b) => b.porc - a.porc);
 
           const top = items[0];
           topEmoEl.textContent = `${top.nombre} (${top.porc.toFixed(1)}%)`;
