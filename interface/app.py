@@ -1,6 +1,7 @@
 import os
 import sys
 import time
+import base64
 import torch
 import streamlit as st
 import streamlit.components.v1 as components
@@ -29,6 +30,17 @@ def cargar_modelos():
     clasificador = ClasificadorExpresiones()
     procesador = ProcesadorImagen()
     return detector, clasificador, procesador
+
+
+@st.cache_data
+def obtener_modelos_onnx_base64():
+    ruta_yolo = os.path.join(RUTA_RAIZ, "static", "models", "yolov8n-face.onnx")
+    ruta_emo = os.path.join(RUTA_RAIZ, "static", "models", "enet_b0_8_best_afew.onnx")
+    with open(ruta_yolo, "rb") as f:
+        yolo_b64 = base64.b64encode(f.read()).decode("ascii")
+    with open(ruta_emo, "rb") as f:
+        emo_b64 = base64.b64encode(f.read()).decode("ascii")
+    return yolo_b64, emo_b64
 
 
 def analizar_fotograma(imagen_bgr, detector, clasificador, procesador):
@@ -60,6 +72,8 @@ def analizar_fotograma(imagen_bgr, detector, clasificador, procesador):
 
 def renderizar_camara_onnx_tiempo_real():
     """Ejecuta YOLOv8n-face + EfficientNet-B0 en tiempo real directo en el navegador del cliente."""
+    yolo_b64, emo_b64 = obtener_modelos_onnx_base64()
+
     html_webrtc_local = """
     <!DOCTYPE html>
     <html lang="es">
@@ -101,7 +115,7 @@ def renderizar_camara_onnx_tiempo_real():
         <button id="btnStart" disabled>Cargando modelos IA...</button>
         <button id="btnFlip" class="sec" disabled>Cambiar Cámara</button>
       </div>
-      <div id="status" class="status">Descargando modelos ONNX en el navegador (solo la primera vez)...</div>
+      <div id="status" class="status">Inicializando modelos ONNX en memoria...</div>
 
       <div class="layout">
         <div class="video-wrap">
@@ -116,7 +130,6 @@ def renderizar_camara_onnx_tiempo_real():
       </div>
 
       <script>
-        // Orden oficial de clases de emotiefflib (enet_b0_8_best_afew)
         const CLASES_8 = ["Anger", "Contempt", "Disgust", "Fear", "Happiness", "Neutral", "Sadness", "Surprise"];
         const TRADUCCION = {
           "Happiness": "Felicidad",
@@ -143,7 +156,6 @@ def renderizar_camara_onnx_tiempo_real():
         const topEmoEl = document.getElementById("topEmo");
         const barsEl = document.getElementById("bars");
 
-        // Canvas ocultos para preprocesamiento rápido
         const cYolo = document.createElement("canvas");
         cYolo.width = 320; cYolo.height = 320;
         const ctxYolo = cYolo.getContext("2d", { willReadFrequently: true });
@@ -152,29 +164,26 @@ def renderizar_camara_onnx_tiempo_real():
         cFace.width = 224; cFace.height = 224;
         const ctxFace = cFace.getContext("2d", { willReadFrequently: true });
 
-        async function descargarBinarioONNX(url) {
-          const resp = await fetch(url, { cache: "no-store" });
-          if (!resp.ok) {
-            throw new Error(`HTTP ${resp.status} al descargar ${url}`);
+        function base64ToUint8Array(b64) {
+          const bin = atob(b64);
+          const len = bin.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            bytes[i] = bin.charCodeAt(i);
           }
-          const contentType = resp.headers.get("content-type") || "";
-          if (contentType.includes("text/html")) {
-            throw new Error(`El servidor devolvió HTML en lugar del modelo (${url})`);
-          }
-          return await resp.arrayBuffer();
+          return bytes;
         }
 
         async function cargarModelos() {
           try {
-            const baseUrl = window.parent.location.origin;
             ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
 
-            statusEl.textContent = "Descargando YOLOv8n-face...";
-            const yoloBytes = await descargarBinarioONNX(`${baseUrl}/app/static/models/yolov8n-face.onnx`);
+            statusEl.textContent = "Cargando detector YOLOv8n-face...";
+            const yoloBytes = base64ToUint8Array("__YOLO_B64__");
             yoloSession = await ort.InferenceSession.create(yoloBytes, { executionProviders: ["wasm"] });
 
-            statusEl.textContent = "Descargando EfficientNet-B0...";
-            const emoBytes = await descargarBinarioONNX(`${baseUrl}/app/static/models/enet_b0_8_best_afew.onnx`);
+            statusEl.textContent = "Cargando clasificador EfficientNet-B0...";
+            const emoBytes = base64ToUint8Array("__EMO_B64__");
             emoSession = await ort.InferenceSession.create(emoBytes, { executionProviders: ["wasm"] });
 
             statusEl.textContent = "Modelos listos en tu dispositivo. Presiona Iniciar Cámara en Vivo.";
@@ -253,7 +262,7 @@ def renderizar_camara_onnx_tiempo_real():
 
         function detectarMejorRostro(outputTensor) {
           const data = outputTensor.data;
-          const dims = outputTensor.dims; // [1, channels, num_boxes]
+          const dims = outputTensor.dims;
           const numBoxes = dims[2];
           let bestConf = 0.5;
           let bestBox = null;
@@ -371,7 +380,8 @@ def renderizar_camara_onnx_tiempo_real():
     </body>
     </html>
     """
-    components.html(html_webrtc_local, height=580)
+    html_final = html_webrtc_local.replace("__YOLO_B64__", yolo_b64).replace("__EMO_B64__", emo_b64)
+    components.html(html_final, height=580)
 
 
 def main():
